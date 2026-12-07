@@ -125,3 +125,6 @@ for key               seq                     mode            widget (
   zle -N key-$key
   bindkey $seq key-$key
 }
+
+# Inline history suggestions (set SH_AUTOSUGGEST=0 to disable).
+[[ -f "$HOME/.sh/includes/autosuggest.zsh" ]] && source "$HOME/.sh/includes/autosuggest.zsh"
