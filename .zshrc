@@ -21,6 +21,7 @@ export KEY_DELETE=${terminfo[kdch1]:-$'^[[3~'}
 export KEY_CMD_A=$'^A'
 export KEY_CMD_Z=$'^Z'
 export KEY_CMD_Y=$'^Y'
+export KEY_CMD_X=$'^X'
 export KEY_CMD_LEFT=$'^[[1;5D'
 export KEY_CMD_RIGHT=$'^[[1;5C'
 
@@ -69,6 +70,32 @@ widget::delete(){
   fi
 }
 
+# Copy text to the system clipboard with whatever tool is available.
+widget::to-clipboard() {
+  if [[ -n $WAYLAND_DISPLAY ]] && (( $+commands[wl-copy] )); then
+    print -rn -- "$1" | wl-copy 2>/dev/null
+  elif [[ -n $DISPLAY ]] && (( $+commands[xclip] )); then
+    print -rn -- "$1" | xclip -selection clipboard 2>/dev/null
+  elif (( $+commands[pbcopy] )); then
+    print -rn -- "$1" | pbcopy
+  fi
+}
+
+# Ctrl+X: cut the selection to the clipboard.
+zle -N widget::cut
+widget::cut() {
+  ((REGION_ACTIVE)) || return
+  zle kill-region
+  widget::to-clipboard "$CUTBUFFER"
+}
+
+# Typing over a selection replaces it.
+zle -N self-insert widget::self-insert
+widget::self-insert() {
+  ((REGION_ACTIVE)) && zle kill-region
+  zle .self-insert
+}
+
 # BINDINGS
 if [[ -x "$HOME/.sh/spotlight/bin/spotlight" ]]; then
   spotlight() {
@@ -88,6 +115,12 @@ fi
 bindkey               $KEY_CMD_Y              redo
 bindkey               $KEY_CMD_Z              undo
 bindkey               $KEY_CMD_A              widget::select-all
+
+# Ctrl+X is a prefix for many emacs bindings; drop them so cut fires instantly.
+for seq in ${(f)"$(bindkey -M main | awk '/^"\^X./ { print $1 }')"}; do
+  bindkey -r -M main ${(Q)seq}
+done
+bindkey               $KEY_CMD_X              widget::cut
 
 for key               seq                     mode            widget (
     esc               $KEY_ESC                deselect        vi-insert
