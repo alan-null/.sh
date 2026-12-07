@@ -39,6 +39,29 @@ export KEY_SHIFT_CMD_HOME=$'^[[1;6H'
 export KEY_SHIFT_CMD_END=$'^[[1;6F'
 
 # WIDGETS
+# A block cursor sits on top of one character and inverts it, so a selection
+# looks one character short (cursor inside it) or long (cursor just past it).
+# Show a bar cursor between characters while selecting; restore the
+# terminal's default cursor afterwards.
+autoload -Uz add-zle-hook-widget
+typeset -gi SH_BAR_CURSOR=0
+widget::cursor-shape() {
+  if ((REGION_ACTIVE && !SH_BAR_CURSOR)); then
+    SH_BAR_CURSOR=1
+    print -n '\e[6 q'
+  elif ((!REGION_ACTIVE && SH_BAR_CURSOR)); then
+    SH_BAR_CURSOR=0
+    print -n '\e[0 q'
+  fi
+}
+widget::cursor-reset() {
+  ((REGION_ACTIVE = 0))
+  widget::cursor-shape
+}
+add-zle-hook-widget line-pre-redraw widget::cursor-shape
+add-zle-hook-widget line-init widget::cursor-reset
+add-zle-hook-widget line-finish widget::cursor-reset
+
 zle -N widget::select-all
 widget::select-all() {
   zle beginning-of-line
