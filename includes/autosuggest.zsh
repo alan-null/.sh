@@ -127,21 +127,6 @@ sh::suggest-enter() {
   zle accept-line
 }
 
-# Tab fills in the selected entry without running it; with no list, it does
-# the usual completion.
-sh::suggest-tab() {
-  if (( ${#SH_SUGGEST_MATCHES} )); then
-    BUFFER=${SH_SUGGEST_MATCHES[SH_SUGGEST_SEL+1]}
-    CURSOR=$#BUFFER
-    SH_SUGGEST_BUFFER=$BUFFER
-    SH_SUGGEST_MATCHES=()
-    SH_SUGGEST_SEL=0
-    sh::suggest-render
-  else
-    zle expand-or-complete
-  fi
-}
-
 sh::suggest-down() {
   if (( ${#SH_SUGGEST_MATCHES} )); then
     SH_SUGGEST_NAV=1
@@ -187,8 +172,6 @@ zle -N sh::suggest-down
 zle -N sh::suggest-up
 zle -N sh::suggest-enter
 bindkey '^M' sh::suggest-enter
-zle -N sh::suggest-tab
-bindkey '^I' sh::suggest-tab
 
 # Escape cancels the typed line like Ctrl+C while the list is open; with no
 # list it keeps the existing Escape behaviour from .zshrc.
