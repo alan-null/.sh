@@ -24,6 +24,27 @@ typeset -gi SH_SUGGEST_SEL=-1
 typeset -g SH_SUGGEST_BUFFER=
 typeset -g SH_SUGGEST_TEXT=
 typeset -ga SH_SUGGEST_MATCHES=()
+# Where the selection marker starts in POSTDISPLAY; -1 when nothing is selected.
+typeset -gi SH_SUGGEST_MARK_POS=-1
+
+# Selection marker: a Nerd Font chevron when one is installed, else the plain
+# one. The shell cannot see the terminal's font, so this checks the installed
+# fonts; set SH_NERD_FONT=1/0 to override (e.g. over SSH), or set
+# SH_SUGGEST_MARKER to any glyph you like.
+if [[ -z $SH_NERD_FONT ]]; then
+  SH_NERD_FONT=0
+  (( $+commands[fc-list] )) && fc-list : family 2>/dev/null | grep -qi 'nerd font' && SH_NERD_FONT=1
+fi
+if [[ -z $SH_SUGGEST_MARKER ]]; then
+  if (( SH_NERD_FONT )); then
+    SH_SUGGEST_MARKER=$'\uf054'  # nf-fa-chevron_right
+  else
+    SH_SUGGEST_MARKER='❯'
+  fi
+fi
+# Styles use zle_highlight syntax: fg=, bg=, bold, underline.
+: ${SH_SUGGEST_MARKER_STYLE:=fg=magenta,bold}
+: ${SH_SUGGEST_SELECTED_STYLE:=fg=default}
 
 # Newest-first, de-duplicated history. Loaded once, on first use: zsh reads
 # HISTFILE only after .zshrc finishes, so loading here would see nothing.
@@ -46,6 +67,7 @@ sh::suggest-render() {
     return 0
   fi
   SH_SUGGEST_TEXT=
+  SH_SUGGEST_MARK_POS=-1
   if (( SH_SUGGEST_SEL >= 0 )); then
     local sel=${SH_SUGGEST_MATCHES[SH_SUGGEST_SEL+1]}
     [[ $sel == "$BUFFER"* ]] && SH_SUGGEST_TEXT=${sel#"$BUFFER"}
@@ -53,9 +75,10 @@ sh::suggest-render() {
   out=$SH_SUGGEST_TEXT
   for (( i = 1; i <= ${#SH_SUGGEST_MATCHES}; i++ )); do
     if (( i - 1 == SH_SUGGEST_SEL )); then
-      # Zle prints POSTDISPLAY literally, so no ANSI styling here; the
-      # marker is the only per-row highlight this approach can show.
-      out+=$'\n❯ '$SH_SUGGEST_MATCHES[i]
+      # Zle prints POSTDISPLAY literally, so colour comes from
+      # region_highlight in sh::suggest-highlight, using this position.
+      SH_SUGGEST_MARK_POS=$(( ${#out} + 1 ))
+      out+=$'\n'$SH_SUGGEST_MARKER' '$SH_SUGGEST_MATCHES[i]
     else
       out+=$'\n  '$SH_SUGGEST_MATCHES[i]
     fi
@@ -64,9 +87,20 @@ sh::suggest-render() {
 }
 
 # Typed text is bold; the dimmed suggestion after it comes from POSTDISPLAY.
+# The selected row gets a coloured marker and normal (undimmed) text.
 sh::suggest-highlight() {
   if [[ -n $BUFFER ]] && (( ${#SH_SUGGEST_MATCHES} )); then
     region_highlight=("0 ${#BUFFER} bold")
+    # POSTDISPLAY positions follow straight on from the end of BUFFER.
+    if (( SH_SUGGEST_MARK_POS >= 0 )); then
+      local start=$(( ${#BUFFER} + SH_SUGGEST_MARK_POS ))
+      local mlen=${#SH_SUGGEST_MARKER}
+      local rlen=${#SH_SUGGEST_MATCHES[SH_SUGGEST_SEL+1]}
+      region_highlight+=(
+        "$start $(( start + mlen )) $SH_SUGGEST_MARKER_STYLE"
+        "$(( start + mlen + 1 )) $(( start + mlen + 1 + rlen )) $SH_SUGGEST_SELECTED_STYLE"
+      )
+    fi
   else
     region_highlight=()
   fi
