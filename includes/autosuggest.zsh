@@ -1,11 +1,13 @@
 # Inline history suggestions with a dropdown, similar to PowerShell PSReadLine's
-# PredictionSource=History. As you type, the most recent history entries that
-# start with the current buffer are listed under the prompt. The first one is
-# also shown dimmed after the cursor.
+# PredictionSource=History in ListView mode. As you type, the most recent
+# history entries that match the current buffer are listed under the prompt.
+# Nothing is selected until you press Down; the selected entry is then also
+# shown dimmed after the cursor.
 #
 # Keys (only while the list is shown):
 #   Right (cursor at end)  accept the selected entry
-#   Down / Up              move the selection
+#   Down / Up              move the selection (Up from the first entry, or
+#                          Down from the last, goes back to no selection)
 # Everything else behaves as before.
 #
 # Disable: export SH_AUTOSUGGEST=0 before this file is sourced.
@@ -17,8 +19,8 @@ autoload -Uz add-zle-hook-widget
 zle_highlight+=(postdisplay:fg=8)
 
 typeset -gi SH_SUGGEST_MAX=8
-typeset -gi SH_SUGGEST_SEL=0
-typeset -gi SH_SUGGEST_NAV=0
+# Index of the selected entry; -1 means nothing is selected.
+typeset -gi SH_SUGGEST_SEL=-1
 typeset -g SH_SUGGEST_BUFFER=
 typeset -g SH_SUGGEST_TEXT=
 typeset -ga SH_SUGGEST_MATCHES=()
@@ -43,9 +45,11 @@ sh::suggest-render() {
     POSTDISPLAY=
     return 0
   fi
-  local sel=${SH_SUGGEST_MATCHES[SH_SUGGEST_SEL+1]}
   SH_SUGGEST_TEXT=
-  [[ $sel == "$BUFFER"* ]] && SH_SUGGEST_TEXT=${sel#"$BUFFER"}
+  if (( SH_SUGGEST_SEL >= 0 )); then
+    local sel=${SH_SUGGEST_MATCHES[SH_SUGGEST_SEL+1]}
+    [[ $sel == "$BUFFER"* ]] && SH_SUGGEST_TEXT=${sel#"$BUFFER"}
+  fi
   out=$SH_SUGGEST_TEXT
   for (( i = 1; i <= ${#SH_SUGGEST_MATCHES}; i++ )); do
     if (( i - 1 == SH_SUGGEST_SEL )); then
@@ -72,8 +76,7 @@ sh::suggest-redraw() {
   (( SH_HIST_LOADED )) || sh::hist-load
   if [[ $BUFFER != $SH_SUGGEST_BUFFER ]]; then
     SH_SUGGEST_BUFFER=$BUFFER
-    SH_SUGGEST_SEL=0
-    SH_SUGGEST_NAV=0
+    SH_SUGGEST_SEL=-1
     SH_SUGGEST_MATCHES=()
     if [[ -n $BUFFER ]]; then
       # Prefix matches first, then entries that merely contain the text.
@@ -98,29 +101,28 @@ sh::suggest-clear() {
   POSTDISPLAY=
   SH_SUGGEST_TEXT=
   SH_SUGGEST_MATCHES=()
-  SH_SUGGEST_SEL=0
-  SH_SUGGEST_NAV=0
+  SH_SUGGEST_SEL=-1
   SH_SUGGEST_BUFFER=
 }
 
 # Right arrow at end of line accepts the selected entry, otherwise moves.
 sh::suggest-accept() {
-  if (( ${#SH_SUGGEST_MATCHES} )) && [[ $CURSOR == $#BUFFER ]]; then
+  if (( ${#SH_SUGGEST_MATCHES} && SH_SUGGEST_SEL >= 0 )) && [[ $CURSOR == $#BUFFER ]]; then
     BUFFER=${SH_SUGGEST_MATCHES[SH_SUGGEST_SEL+1]}
     CURSOR=$#BUFFER
     SH_SUGGEST_BUFFER=$BUFFER
     SH_SUGGEST_MATCHES=()
-    SH_SUGGEST_SEL=0
+    SH_SUGGEST_SEL=-1
     sh::suggest-render
   else
     zle key-right
   fi
 }
 
-# Enter runs the highlighted entry once the user has moved the selection with
-# Up/Down; otherwise it runs exactly what was typed.
+# Enter runs the selected entry if there is one; otherwise it runs exactly
+# what was typed.
 sh::suggest-enter() {
-  if (( SH_SUGGEST_NAV && ${#SH_SUGGEST_MATCHES} )); then
+  if (( SH_SUGGEST_SEL >= 0 && ${#SH_SUGGEST_MATCHES} )); then
     BUFFER=${SH_SUGGEST_MATCHES[SH_SUGGEST_SEL+1]}
     CURSOR=$#BUFFER
   fi
@@ -129,8 +131,9 @@ sh::suggest-enter() {
 
 sh::suggest-down() {
   if (( ${#SH_SUGGEST_MATCHES} )); then
-    SH_SUGGEST_NAV=1
-    (( SH_SUGGEST_SEL = (SH_SUGGEST_SEL + 1) % ${#SH_SUGGEST_MATCHES} ))
+    # Past the last entry wraps back to no selection.
+    (( SH_SUGGEST_SEL++ ))
+    (( SH_SUGGEST_SEL < ${#SH_SUGGEST_MATCHES} )) || SH_SUGGEST_SEL=-1
     sh::suggest-render
   else
     zle down-line-or-history
@@ -140,7 +143,6 @@ sh::suggest-down() {
 # Page Up / Page Down jump to the first / last entry while the list is open.
 sh::suggest-first() {
   if (( ${#SH_SUGGEST_MATCHES} )); then
-    SH_SUGGEST_NAV=1
     SH_SUGGEST_SEL=0
     sh::suggest-render
   fi
@@ -148,15 +150,15 @@ sh::suggest-first() {
 
 sh::suggest-last() {
   if (( ${#SH_SUGGEST_MATCHES} )); then
-    SH_SUGGEST_NAV=1
     SH_SUGGEST_SEL=$(( ${#SH_SUGGEST_MATCHES} - 1 ))
     sh::suggest-render
   fi
 }
 
 sh::suggest-up() {
-  if (( ${#SH_SUGGEST_MATCHES} && SH_SUGGEST_SEL > 0 )); then
-    SH_SUGGEST_NAV=1
+  # Up from the first entry goes back to no selection; with nothing
+  # selected it browses history as usual.
+  if (( ${#SH_SUGGEST_MATCHES} && SH_SUGGEST_SEL >= 0 )); then
     (( SH_SUGGEST_SEL-- ))
     sh::suggest-render
   else
