@@ -37,13 +37,13 @@ if [[ -z $SH_NERD_FONT ]]; then
 fi
 if [[ -z $SH_SUGGEST_MARKER ]]; then
   if (( SH_NERD_FONT )); then
-    SH_SUGGEST_MARKER=$'\uf054'  # nf-fa-chevron_right
+    SH_SUGGEST_MARKER=$'\uf061'  # nf-fa-arrow_right
   else
     SH_SUGGEST_MARKER='❯'
   fi
 fi
 # Styles use zle_highlight syntax: fg=, bg=, bold, underline.
-: ${SH_SUGGEST_MARKER_STYLE:=fg=magenta,bold}
+: ${SH_SUGGEST_MARKER_STYLE:=fg=green,bold}  # same as the prompt's λ
 : ${SH_SUGGEST_SELECTED_STYLE:=fg=default}
 
 # Newest-first, de-duplicated history. Loaded once, on first use: zsh reads
